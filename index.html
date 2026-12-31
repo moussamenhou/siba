@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#100d14">
+<title>صبّة — سكّب أتاي بلا ما تفوت الخط</title>
+<style>
+  :root{
+    --bg:#100d14; --ink:#f4eee6; --dim:#9a90a8; --accent:#e9b23c; --tea:#c9761f;
+    --line:#3a2f4a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans Arabic","Geeza Pro",system-ui,sans-serif;
+    overflow:hidden;overscroll-behavior:none}
+  #app{position:fixed;inset:0;display:flex;flex-direction:column;
+    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  #hud{flex:0 0 auto;display:flex;align-items:center;gap:14px;padding:12px 16px 2px;
+    font-size:13px;color:var(--dim)}
+  #hud b{color:var(--ink);font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
+  #hud .spacer{flex:1}
+  #hudLeft,#hudRight{display:inline-flex;align-items:center;gap:6px}
+  .iconbtn{width:34px;height:34px;border-radius:50%;border:1px solid #2a2333;background:#191322;
+    color:var(--dim);font-size:11.5px;letter-spacing:.04em;display:grid;place-items:center;padding:0;cursor:pointer}
+  #stage{flex:1 1 auto;position:relative;min-height:0}
+  #cv{display:block;width:100%;height:100%;touch-action:none}
+  #hint{flex:0 0 auto;text-align:center;padding:8px 16px 16px;font-size:12.5px;color:#6f6679;min-height:28px}
+  #overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:24px;z-index:5}
+  #overlay.show{display:flex}
+  #overlay.menu{background:radial-gradient(120% 80% at 50% 0%,#1b1426 0%,#100d14 62%)}
+  #overlay.result{align-items:flex-end;padding:0 20px 22px;background:linear-gradient(180deg,rgba(16,13,20,0) 0%,rgba(16,13,20,.82) 46%,rgba(16,13,20,.98) 68%)}
+  .card{width:100%;max-width:340px;text-align:center}
+  .kicker{font-size:11.5px;letter-spacing:.16em;color:var(--accent);margin:0 0 10px}
+  .title{font-size:44px;font-weight:700;margin:0 0 10px;line-height:1.1}
+  .sub{font-size:13.5px;color:var(--dim);line-height:1.75;margin:0 0 22px}
+  .rule{font-size:13px;color:#cfc6da;line-height:1.9;margin:0 0 22px;padding:12px 14px;border:1px solid #2a2333;border-radius:12px;background:#161120}
+  .btn{display:block;width:100%;border:0;border-radius:14px;background:var(--accent);color:#1a1206;
+    font:inherit;font-weight:700;font-size:17px;padding:16px 18px;margin:0 0 10px;cursor:pointer}
+  .btn:active{transform:scale(.985)}
+  .btn.ghost{background:#1c1626;color:var(--ink);border:1px solid #302844;font-weight:600;font-size:15px;padding:13px}
+  .grade{font-size:15px;color:var(--dim);margin:0 0 4px}
+  .big{font-size:46px;font-weight:700;margin:0 0 6px;font-variant-numeric:tabular-nums}
+  .big em{font-style:normal;font-size:18px;color:var(--dim);margin:0 4px}
+  .meta{font-size:12px;color:#6f6679;margin-top:12px;line-height:1.6}
+  .meta.near{margin:0 0 16px;font-size:12px;color:#8d8399}
+  .num{display:inline-block;direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+  @media (max-height:660px){
+    .big{font-size:36px}
+    .grade{font-size:13px;margin:0}
+    .kicker{margin:0 0 6px}
+    .strip{gap:12px;margin:6px 0 10px}
+    .chip canvas{width:50px!important;height:70px!important}
+    .chiplbl{font-size:10.5px}
+    .btn{padding:13px 16px;font-size:16px;margin:0 0 8px}
+    .btn.ghost{padding:11px;font-size:14px}
+    .meta{margin-top:8px;font-size:11px}
+    .meta.near{margin:0 0 10px;font-size:11px}
+    #overlay.result{padding:0 16px 14px}
+  }
+  .strip{display:flex;justify-content:center;gap:18px;margin:10px 0 18px}
+  .chip{display:flex;flex-direction:column;align-items:center;gap:4px}
+  .chiplbl{font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .chiplbl.ok{color:#8fe08a}
+  .chiplbl.off{color:#ff7b6b}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <button class="iconbtn" id="lang" aria-label="language">EN</button>
+    <span class="spacer"></span>
+    <span id="hudLeft" dir="ltr"><b id="glassNo">1</b>/3</span>
+    <span id="hudRight"><span class="lbl" id="accLbl"></span><b id="acc" dir="ltr">—</b></span>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="overlay" class="show menu">
+      <div class="card" id="card"></div>
+    </div>
+  </div>
+  <div id="hint"></div>
+</div>
+<script>
+(function(){
+'use strict';
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const overlay = document.getElementById('overlay');
+const card = document.getElementById('card');
+const hintEl = document.getElementById('hint');
+const glassNoEl = document.getElementById('glassNo');
+const accEl = document.getElementById('acc');
+const accLblEl = document.getElementById('accLbl');
+const langBtn = document.getElementById('lang');
+
+const T = {
+  ar:{
+    kicker:'صبّة اليوم', title:'صبّة',
+    sub:'أتاي، كأس، ويد واحدة.',
+    rule:'اضغط وحلّ، وزحلق باش توجّه التيار. حبس فوق الخط، وقبل ما تفوت.',
+    start:'ابدأ الصبّة',
+    hintIdle:'اضغط باش تصبّ',
+    hintPour:'زحلق باش توجّه — حبس فوق الخط',
+    line:'الخط',
+    over:'فاضت',
+    short:'ناقصة',
+    good:'مضبوطة',
+    done:'صبّة',
+    again:'عاود',
+    share:'شارك الصبّة',
+    best:'أحسن نتيجة',
+    none:'—',
+    acc:'الدقة', closest:'أقرب', furthest:'أبعد',
+    glass:'الكأس',
+    shareWord:'دقة'
+  },
+  en:{
+    kicker:'Today\'s pour', title:'Siba',
+    sub:'Tea, a glass, one thumb.',
+    rule:'Hold to pour, slide to steer. Stop above the line, before you pass it.',
+    start:'Start pouring',
+    hintIdle:'Hold to pour',
+    hintPour:'Slide to steer — stop above the line',
+    line:'line',
+    over:'overflow',
+    short:'short',
+    good:'on the line',
+    done:'pour',
+    again:'Again',
+    share:'Share pour',
+    best:'Best',
+    none:'—',
+    acc:'Accuracy', closest:'closest', furthest:'furthest',
+    glass:'Glass',
+    shareWord:'accuracy'
+  }
+};
+let LANG = 'ar';
+const t = k => T[LANG][k] || k;
+const isRTL = () => LANG === 'ar';
+
+const L = {w:390,h:700,dpr:1};
+const S = {
+  phase:'menu',          // menu | between | pour | done
+  glass:0, fill:0, potX:0.5, drift:0, driftAmp:0, pouring:false,
+  spill:0, spillFlash:0, results:[], best:null, tRun:0, tBetween:0,
+  glassMouth:0.34, streamX:0.5, cupShake:0, overFlash:0, cardTop:0, pot:0
+};
+const IDEAL = 0.86, BAND = 0.055, CAP = 1.0;
+const POT = 1.32;   // tea in the pot per glass: spill it and you cannot reach the line
+const AMP = [0.070, 0.150, 0.240];       // how far the stream wanders, per glass (fraction of width)
+const RATE = 0.200;                       // fill per second
+
+function clamp(v,a,b){ return v<a?a:v>b?b:v; }
+function resize(){
+  const st = document.getElementById('stage');
+  const r = st.getBoundingClientRect();
+  L.dpr = Math.min(2, window.devicePixelRatio || 1);
+  L.w = r.width; L.h = r.height;
+  cv.width = Math.round(L.w*L.dpr); cv.height = Math.round(L.h*L.dpr);
+  ctx.setTransform(L.dpr,0,0,L.dpr,0,0);
+  draw();
+}
+
+// ---------- geometry ----------
+function geo(){
+  const potY = Math.max(58, L.h*0.12);
+  const cupH = Math.min(L.h*0.34, 220);
+  const cupW = Math.min(L.w*0.46, 172);
+  const cupY = L.h - cupH - Math.min(L.h*0.13, 70);
+  return {potY, cupH, cupW, cupY, cupX:L.w/2};
+}
+
+// ---------- drawing ----------
+function draw(){
+  const g = geo();
+  ctx.clearRect(0,0,L.w,L.h);
+  // table shadow / warm pool of light
+  const gr = ctx.createRadialGradient(L.w/2, g.cupY+g.cupH*0.5, 10, L.w/2, g.cupY+g.cupH*0.5, L.h*0.8);
+  gr.addColorStop(0,'#1d1727'); gr.addColorStop(1,'#100d14');
+  ctx.fillStyle = gr; ctx.fillRect(0,0,L.w,L.h);
+
+  if(S.phase==='done'){ drawFinished(); return; }
+  drawTable(g);
+  drawCup(g);
+  if(S.phase==='pour'||S.phase==='between') drawStream(g);
+  drawPot(g);
+  if(S.spillFlash>0) drawSplash(g);
+}
+
+function drawTable(g){
+  ctx.save();
+  ctx.strokeStyle = 'rgba(233,178,60,.14)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(L.w*0.12, g.cupY+g.cupH+8); ctx.lineTo(L.w*0.88, g.cupY+g.cupH+8); ctx.stroke();
+  ctx.restore();
+}
+
+// three finished glasses, big, above the result card
+function drawFinished(){
+  if(!S.results.length) return;
+  const n = 3;
+  const room = Math.max(110, (S.cardTop || L.h*0.55) - 24);
+  const usable = room - 26;
+  const cupH = Math.max(50, Math.min(usable*0.9, 170));
+  const cupW = Math.max(40, Math.min(cupH*0.44, L.w*0.20, 74));
+  const top = 22 + Math.max(0, (usable - cupH)*0.5);
+  const gapX = L.w/(n+0.4);
+  ctx.save();
+  ctx.font = '600 13px -apple-system,system-ui,sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='top';
+  for(let i=0;i<n;i++){
+    const rec = S.results[i];
+    if(!rec) continue;
+    const cx = gapX*(i+1) - L.w*0.06;
+    const bot = top + cupH;
+    const tw = cupW/2, bw = cupW*0.36;
+    function path(){
+      ctx.beginPath();
+      ctx.moveTo(cx-tw, top);
+      ctx.quadraticCurveTo(cx-tw*0.86, bot-cupH*0.22, cx-bw, bot-6);
+      ctx.quadraticCurveTo(cx, bot+4, cx+bw, bot-6);
+      ctx.quadraticCurveTo(cx+tw*0.86, bot-cupH*0.22, cx+tw, top);
+      ctx.closePath();
+    }
+    path(); ctx.fillStyle='rgba(255,255,255,.05)'; ctx.fill();
+    ctx.save(); path(); ctx.clip();
+    const h = cupH*Math.min(1, rec.fill);
+    const yT = bot-h;
+    const tg = ctx.createLinearGradient(0,yT,0,bot);
+    tg.addColorStop(0,'#d98a24'); tg.addColorStop(1,'#a8560f');
+    ctx.fillStyle=tg; ctx.fillRect(cx-cupW, yT, cupW*2, h+8);
+    const bT = bot-(IDEAL+BAND)*cupH, bB = bot-(IDEAL-BAND)*cupH;
+    ctx.fillStyle='rgba(233,178,60,.22)'; ctx.fillRect(cx-cupW, bT, cupW*2, bB-bT);
+    if(!rec.over && rec.fill>0.01){
+      ctx.strokeStyle = Math.abs(rec.fill-IDEAL)<=BAND ? '#8fe08a' : '#ff7b6b';
+      ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(cx-cupW, yT); ctx.lineTo(cx+cupW, yT); ctx.stroke();
+    }
+    ctx.restore();
+    path(); ctx.strokeStyle='rgba(244,238,230,.40)'; ctx.lineWidth=1.4; ctx.stroke();
+    // the line you were aiming at
+    const lineY = bot - IDEAL*cupH;
+    ctx.strokeStyle='rgba(233,178,60,.85)'; ctx.lineWidth=1.4;
+    ctx.beginPath(); ctx.moveTo(cx-cupW*0.5, lineY); ctx.lineTo(cx+cupW*0.5, lineY); ctx.stroke();
+    if(rec.over){
+      ctx.strokeStyle='rgba(201,118,31,.9)'; ctx.lineWidth=2.2; ctx.lineCap='round';
+      ctx.beginPath(); ctx.moveTo(cx-tw-2, top+2); ctx.lineTo(cx-tw-2, top+22); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx+tw+2, top+2); ctx.lineTo(cx+tw+2, top+13); ctx.stroke();
+      ctx.fillStyle='rgba(201,118,31,.85)';
+      ctx.beginPath(); ctx.ellipse(cx, bot+8, tw*0.95, 2.4, 0, 0, Math.PI*2); ctx.fill();
+    } else if(rec.spill>0.12){
+      ctx.fillStyle='rgba(201,118,31,.85)';
+      const k=Math.min(4, 1+Math.round(rec.spill*6));
+      for(let j=0;j<k;j++){ ctx.beginPath(); ctx.arc(cx+tw+7+(j%2)*3, bot+3-j*2.6, 2, 0, Math.PI*2); ctx.fill(); }
+    }
+    // label under the glass
+    const dv = devPct(rec);
+    ctx.fillStyle = rec.over ? '#ff9d8f' : (Math.abs(rec.fill-IDEAL)<=BAND ? '#8fe08a' : '#ff9d8f');
+    ctx.direction = rec.over ? (isRTL()?'rtl':'ltr') : 'ltr';
+    ctx.fillText(rec.over ? t('over') : ((dv>0?'+':'')+dv+'%'), cx, bot+16);
+    ctx.direction = 'ltr';
+  }
+  ctx.restore();
+}
+
+function cupPath(g){
+  const top = g.cupY, bot = g.cupY+g.cupH;
+  const tw = g.cupW/2, bw = g.cupW*0.36;
+  ctx.beginPath();
+  ctx.moveTo(g.cupX - tw, top);
+  ctx.quadraticCurveTo(g.cupX - tw*0.86, bot - g.cupH*0.22, g.cupX - bw, bot - 8);
+  ctx.quadraticCurveTo(g.cupX, bot + 6, g.cupX + bw, bot - 8);
+  ctx.quadraticCurveTo(g.cupX + tw*0.86, bot - g.cupH*0.22, g.cupX + tw, top);
+  ctx.closePath();
+}
+
+function drawCup(g){
+  const top = g.cupY, bot = g.cupY+g.cupH;
+  // glass body
+  ctx.save();
+  cupPath(g);
+  ctx.fillStyle = 'rgba(255,255,255,.045)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(244,238,230,.42)'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.restore();
+
+  // tea
+  if(S.fill > 0.001){
+    ctx.save();
+    cupPath(g); ctx.clip();
+    const h = S.fill * g.cupH;
+    const yTop = bot - h;
+    const tg = ctx.createLinearGradient(0, yTop, 0, bot);
+    tg.addColorStop(0,'#d98a24'); tg.addColorStop(1,'#a8560f');
+    ctx.fillStyle = tg;
+    ctx.fillRect(g.cupX - g.cupW, yTop, g.cupW*2, h+12);
+    // surface
+    ctx.fillStyle = 'rgba(255,214,150,.55)';
+    ctx.fillRect(g.cupX - g.cupW, yTop-1.5, g.cupW*2, 2.2);
+    ctx.restore();
+  }
+
+  // tolerance band + the line you stop above
+  const lineY = bot - IDEAL*g.cupH;
+  const bandTop = bot - (IDEAL+BAND)*g.cupH;
+  const bandBot = bot - (IDEAL-BAND)*g.cupH;
+  ctx.save();
+  cupPath(g); ctx.clip();
+  ctx.fillStyle = 'rgba(233,178,60,.13)';
+  ctx.fillRect(g.cupX - g.cupW, bandTop, g.cupW*2, bandBot-bandTop);
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = 'rgba(233,178,60,.95)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(g.cupX - g.cupW*0.48, lineY); ctx.lineTo(g.cupX + g.cupW*0.48, lineY); ctx.stroke();
+  // label sits outside the glass, clear of the line
+  ctx.fillStyle = 'rgba(233,178,60,.92)';
+  ctx.font = '600 11.5px -apple-system,system-ui,sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(t('line'), g.cupX + g.cupW*0.5 + 12, lineY);
+  ctx.restore();
+
+  // glass number under cup
+  ctx.save();
+  ctx.fillStyle = '#6f6679'; ctx.font = '600 12px -apple-system,system-ui,sans-serif';
+  ctx.textAlign='center';
+  ctx.fillText(t('glass')+' '+(S.glass+1)+'/3', g.cupX, bot + 30);
+  ctx.restore();
+}
+
+function potPath(g){
+  const w = Math.min(L.w*0.26, 96), h = w*0.62;
+  const x = S.potX*L.w, y = g.potY;
+  return {x,y,w,h};
+}
+
+function drawPot(g){
+  const p = potPath(g);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  function body(){
+    ctx.beginPath();
+    ctx.moveTo(-p.w*0.42, 0);
+    ctx.bezierCurveTo(-p.w*0.55, p.h*0.75, -p.w*0.30, p.h, 0, p.h);
+    ctx.bezierCurveTo(p.w*0.30, p.h, p.w*0.55, p.h*0.75, p.w*0.42, 0);
+    ctx.closePath();
+  }
+  body();
+  const pg = ctx.createLinearGradient(0,0,0,p.h);
+  pg.addColorStop(0,'#cfd4dc'); pg.addColorStop(1,'#8d94a3');
+  ctx.fillStyle = pg; ctx.fill();
+  // tea left in the pot, clipped to the body
+  if(S.pot > 0.001){
+    const lvl = clamp(S.pot/POT, 0, 1);
+    ctx.save(); body(); ctx.clip();
+    const yT = p.h*(0.30 + 0.56*(1-lvl));
+    ctx.fillStyle = 'rgba(201,118,31,.72)';
+    ctx.fillRect(-p.w*0.6, yT, p.w*1.2, p.h - yT + 2);
+    ctx.fillStyle = 'rgba(255,214,150,.30)';
+    ctx.fillRect(-p.w*0.6, yT-1.4, p.w*1.2, 1.6);
+    ctx.restore();
+  }
+  body();
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.stroke();
+  // lid knob
+  ctx.beginPath(); ctx.arc(0, -3, p.w*0.075, 0, Math.PI*2); ctx.fillStyle='#b9bfca'; ctx.fill();
+  // handle
+  ctx.beginPath();
+  ctx.moveTo(p.w*0.40, p.h*0.12);
+  ctx.quadraticCurveTo(p.w*0.78, p.h*0.30, p.w*0.42, p.h*0.78);
+  ctx.strokeStyle = '#aab0bc'; ctx.lineWidth = Math.max(4, p.w*0.07); ctx.lineCap='round'; ctx.stroke();
+  // spout
+  ctx.beginPath();
+  ctx.moveTo(-p.w*0.26, p.h*0.50);
+  ctx.quadraticCurveTo(-p.w*0.56, p.h*0.44, -p.w*0.60, p.h*0.84);
+  ctx.strokeStyle = '#b9bfca'; ctx.lineWidth = Math.max(9, p.w*0.16); ctx.lineCap='round'; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = Math.max(4, p.w*0.07); ctx.stroke();
+  ctx.restore();
+}
+
+function spoutTip(g){
+  const p = potPath(g);
+  return {x: p.x - p.w*0.60, y: p.y + p.h*0.90};
+}
+
+function overCup(g){
+  const mouthHalf = (g.cupW*0.5*0.92)/L.w;
+  return Math.abs(S.streamX - 0.5) < mouthHalf;
+}
+function drawStream(g){
+  if(!S.pouring) return;
+  const tip = spoutTip(g);
+  const sx = S.streamX*L.w;
+  const inCup = overCup(g);
+  const yEnd = inCup ? g.cupY - 3 : g.cupY + g.cupH + 6;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(tip.x, tip.y);
+  ctx.quadraticCurveTo(sx, tip.y + 26, sx, yEnd);
+  ctx.strokeStyle = 'rgba(201,118,31,.92)';
+  ctx.lineWidth = 3.4; ctx.lineCap='round'; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,214,150,.5)'; ctx.lineWidth = 1.1; ctx.stroke();
+  ctx.restore();
+}
+
+function drawSplash(g){
+  const a = Math.min(1, S.spillFlash);
+  ctx.save();
+  ctx.globalAlpha = a*0.9;
+  ctx.fillStyle = '#c9761f';
+  const sx = S.streamX*L.w, y = g.cupY+g.cupH+6;
+  for(let i=0;i<7;i++){
+    const dx = (i-3)*7, dy = -Math.abs(Math.sin(S.tRun*9+i))*12;
+    ctx.beginPath(); ctx.arc(sx+dx, y+dy*0.3, 2.2, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---------- flow ----------
+function startRun(){
+  S.phase='pour'; S.glass=0; S.results=[]; S.fill=0; S.potX=0.5; S.drift=0;
+  S.pouring=false; S.spill=0; S.tRun=0; S.driftAmp=AMP[0]; S.pot=POT;
+  overlay.classList.remove('show');
+  hintEl.textContent = t('hintIdle');
+  syncHud(); draw();
+}
+
+function scores(){ return S.results.map(r=>r.sc); }
+function syncHud(){
+  glassNoEl.textContent = String(Math.min(3, S.glass+1));
+  accEl.textContent = S.results.length ? Math.round(avg(scores()))+'%' : '—';
+  accLblEl.textContent = t('acc');
+}
+function avg(a){ return a.reduce((x,y)=>x+y,0)/Math.max(1,a.length); }
+function devPct(rec){ return Math.round((rec.fill - IDEAL)*100); }
+
+function glassScore(fill){
+  const d = Math.abs(fill - IDEAL);
+  return Math.max(0, Math.round(100 * clamp(1 - d/(BAND*2.1), 0, 1)));
+}
+
+function endGlass(reason){
+  const sc = reason==='over' ? 0 : glassScore(S.fill);
+  S.results.push({sc:sc, fill:S.fill, spill:S.spill, over:reason==='over'});
+  S.pouring = false;
+  S.overFlash = reason==='over' ? 1 : 0;
+  if(S.glass >= 2){ finish(); return; }
+  S.phase='between'; S.tBetween = 0.9;
+  hintEl.textContent = t('glass')+' '+(S.glass+2);
+  syncHud();
+}
+
+function finish(){
+  S.phase='done';
+  const a = Math.round(avg(scores()));
+  if(S.best===null || a > S.best) S.best = a;
+  showResult(a);
+}
+
+function showResult(a){
+  const label = a>=90 ? (LANG==='ar'?'مضبوطة':'On the line')
+    : a>=65 ? (LANG==='ar'?'قريبة':'Close')
+    : (LANG==='ar'?'خاصك تدريب':'Needs practice');
+  card.innerHTML = '';
+  const g1=document.createElement('p'); g1.className='kicker'; g1.textContent=t('kicker');
+  const g2=document.createElement('div'); g2.className='big';
+  g2.innerHTML = a+'<em>%</em>';
+  const g3=document.createElement('div'); g3.className='grade'; g3.textContent=label;
+  const b1=document.createElement('button'); b1.className='btn'; b1.textContent=t('again'); b1.onclick=startRun;
+  const b2=document.createElement('button'); b2.className='btn ghost'; b2.textContent=t('share'); b2.onclick=sharePour;
+  const m=document.createElement('div'); m.className='meta';
+  m.textContent = t('best')+': '+(S.best===null?t('none'):S.best+'%');
+  const near=document.createElement('div'); near.className='meta near';
+  const devs = S.results.filter(r=>!r.over).map(devPct);
+  function numSpan(txt){
+    const sp=document.createElement('span');
+    sp.dir='ltr'; sp.className='num'; sp.textContent=txt; return sp;
+  }
+  function fmt(v){ return (v>0?'+':'')+v+'%'; }
+  if(devs.length){
+    const cl = devs.reduce((a,b)=>Math.abs(b)<Math.abs(a)?b:a, devs[0]);
+    const fa = devs.reduce((a,b)=>Math.abs(b)>Math.abs(a)?b:a, devs[0]);
+    near.append(document.createTextNode(t('closest')+' '), numSpan(fmt(cl)),
+      document.createTextNode(' · '+t('furthest')+' '), numSpan(fmt(fa)));
+  }
+  card.append(g1,g2,g3,near,b1,b2,m);
+  overlay.className='show result';
+  hintEl.textContent='';
+  syncHud();
+  layoutResult();
+}
+
+function layoutResult(){
+  const ovRect = overlay.getBoundingClientRect();
+  const ovH = overlay.clientHeight || L.h;
+  const cardTop = Math.max(0, card.getBoundingClientRect().top - ovRect.top);
+  S.cardTop = cardTop;
+  const p = Math.max(22, Math.min(84, (cardTop - 18)/ovH*100));
+  overlay.style.background = 'linear-gradient(180deg,rgba(16,13,20,0) 0%,rgba(16,13,20,0) '+p.toFixed(1)+'%,rgba(16,13,20,.88) '+(p+7).toFixed(1)+'%,rgba(16,13,20,.99) '+(p+16).toFixed(1)+'%)';
+  draw();
+}
+
+// one small glass per attempt: where the tea stopped vs the line, and any spill
+function glassChip(rec){
+  const d = document.createElement('div'); d.className='chip';
+  const c = document.createElement('canvas');
+  const W=64, H=90, R=2;
+  c.width=W*R; c.height=H*R; c.style.width=W+'px'; c.style.height=H+'px';
+  const x = c.getContext('2d'); x.scale(R,R);
+  const top=8, bot=H-14, tw=W*0.31, bw=W*0.22, cx=W/2;
+  function path(){
+    x.beginPath();
+    x.moveTo(cx-tw, top);
+    x.quadraticCurveTo(cx-tw*0.86, bot-(bot-top)*0.22, cx-bw, bot-3);
+    x.quadraticCurveTo(cx, bot+2, cx+bw, bot-3);
+    x.quadraticCurveTo(cx+tw*0.86, bot-(bot-top)*0.22, cx+tw, top);
+    x.closePath();
+  }
+  path(); x.fillStyle='rgba(255,255,255,.05)'; x.fill();
+  x.save(); path(); x.clip();
+  const h=(bot-top)*Math.min(1,rec.fill);
+  const yT=bot-h;
+  const tg=x.createLinearGradient(0,yT,0,bot); tg.addColorStop(0,'#d98a24'); tg.addColorStop(1,'#a8560f');
+  x.fillStyle=tg; x.fillRect(0,yT,W,h+6);
+  // target band
+  const bT=bot-(IDEAL+BAND)*(bot-top), bB=bot-(IDEAL-BAND)*(bot-top);
+  x.fillStyle='rgba(233,178,60,.30)'; x.fillRect(0,bT,W,bB-bT);
+  x.strokeStyle='rgba(233,178,60,.95)'; x.lineWidth=1;
+  x.beginPath(); x.moveTo(0,bT); x.lineTo(W,bT); x.stroke();
+  // where the tea actually stopped
+  if(!rec.over && rec.fill>0.01){
+    x.strokeStyle = Math.abs(rec.fill-IDEAL)<=BAND ? '#8fe08a' : '#ff7b6b';
+    x.lineWidth=1.6;
+    x.beginPath(); x.moveTo(0,yT); x.lineTo(W,yT); x.stroke();
+  }
+  x.restore();
+  path(); x.strokeStyle='rgba(244,238,230,.45)'; x.lineWidth=1.3; x.stroke();
+  if(rec.over){
+    // tea running down the outside of the glass
+    x.strokeStyle='rgba(201,118,31,.9)'; x.lineWidth=2; x.lineCap='round';
+    x.beginPath(); x.moveTo(cx-tw+0.5, top+2); x.lineTo(cx-tw+0.5, top+20); x.stroke();
+    x.beginPath(); x.moveTo(cx+tw-0.5, top+2); x.lineTo(cx+tw-0.5, top+12); x.stroke();
+    // puddle
+    x.fillStyle='rgba(201,118,31,.85)';
+    x.beginPath(); x.ellipse(cx, bot+4, tw*0.9, 2.2, 0, 0, Math.PI*2); x.fill();
+  } else if(rec.spill>0.05){
+    // spilled tea on the table, drawn as a smear beside the glass
+    x.fillStyle='rgba(201,118,31,.85)';
+    const n=Math.min(4, 1+Math.round(rec.spill*6));
+    for(let i=0;i<n;i++){ x.beginPath(); x.arc(cx+tw+5+(i%2)*3, bot+2-i*2.6, 1.8, 0, Math.PI*2); x.fill(); }
+  }
+  const lb = document.createElement('span');
+  lb.className='chiplbl';
+  lb.dir='ltr';
+  if(rec.over) lb.textContent = t('over');
+  else {
+    const dv = devPct(rec);
+    lb.textContent = (dv>0?'+':'')+dv+'%';
+    lb.classList.add(Math.abs(rec.fill-IDEAL)<=BAND ? 'ok':'off');
+  }
+  d.append(c,lb);
+  return d;
+}
+
+function sharePour(){
+  const a = Math.round(avg(scores()));
+  const d = new Date();
+  const ds = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const text = (LANG==='ar'? 'صبّة '+ds+' — دقة '+a+'%' : 'Siba '+ds+' — accuracy '+a+'%');
+  const url = location.href.split('?')[0];
+  const cv2 = document.createElement('canvas');
+  cv2.width = L.w*2; cv2.height = L.h*2;
+  const c2 = cv2.getContext('2d');
+  c2.scale(2,2);
+  c2.fillStyle='#100d14'; c2.fillRect(0,0,L.w,L.h);
+  c2.drawImage(cv,0,0,L.w,L.h);
+  c2.fillStyle='#f4eee6'; c2.font='700 30px -apple-system,system-ui,sans-serif'; c2.textAlign='center';
+  c2.fillText('صبّة', L.w/2, L.h*0.10);
+  c2.fillStyle='#e9b23c'; c2.font='700 54px -apple-system,system-ui,sans-serif';
+  c2.fillText(a+'%', L.w/2, L.h*0.10+62);
+  const dataUrl = cv2.toDataURL('image/png');
+  const bin = atob(dataUrl.split(',')[1]);
+  const arr = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+  const file = new File([arr], 'siba-'+ds+'.png', {type:'image/png'});
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    navigator.share({files:[file], text:text, url:url}).catch(function(){});
+  } else {
+    const a2 = document.createElement('a');
+    a2.href = dataUrl; a2.download = 'siba-'+ds+'.png';
+    document.body.appendChild(a2); a2.click(); a2.remove();
+  }
+}
+
+// ---------- input ----------
+let pointerDown = false;
+function pos(e){
+  const r = cv.getBoundingClientRect();
+  return {x:(e.clientX-r.left), y:(e.clientY-r.top)};
+}
+cv.addEventListener('pointerdown', e=>{
+  if(S.phase!=='pour') return;
+  e.preventDefault(); pointerDown = true;
+  S.pouring = true;
+  const p = pos(e);
+  S.potX = clamp(p.x/L.w, 0.16, 0.84);
+  hintEl.textContent = t('hintPour');
+  try{ if(cv.setPointerCapture && e.pointerId!=null) cv.setPointerCapture(e.pointerId); }catch(_){}
+}, {passive:false});
+cv.addEventListener('pointermove', e=>{
+  if(!pointerDown || S.phase!=='pour') return;
+  const p = pos(e);
+  S.potX = clamp(p.x/L.w, 0.16, 0.84);
+}, {passive:true});
+function release(){
+  if(!pointerDown) return;
+  pointerDown = false;
+  if(S.phase!=='pour') return;
+  S.pouring = false;
+  if(S.fill >= CAP){ endGlass('over'); return; }
+  endGlass('stop');
+}
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+window.addEventListener('blur', release);
+
+// ---------- loop ----------
+let last = 0;
+function step(ts){
+  const dt = Math.min(0.05, last ? (ts-last)/1000 : 0.016);
+  last = ts;
+  tick(dt);
+  draw();
+  requestAnimationFrame(step);
+}
+function tick(dt){
+  if(S.phase==='pour'){
+    S.tRun += dt;
+    if(S.pouring){
+      S.drift += dt;
+      const amp = AMP[Math.min(2,S.glass)];
+      const wob = Math.sin(S.drift*2.3) * amp + Math.sin(S.drift*0.9+1.3) * amp*0.35;
+      S.streamX = clamp(S.potX + wob, 0.02, 0.98);
+      const g = geo();
+      const mouthHalf = (g.cupW*0.5*0.92)/L.w;
+      const inCup = Math.abs(S.streamX - 0.5) < mouthHalf;
+      const poured = Math.min(S.pot, RATE*dt);
+      S.pot -= poured;
+      if(inCup){
+        S.fill = Math.min(CAP, S.fill + poured);
+        if(S.fill >= CAP){ endGlass('over'); }
+      } else {
+        S.spill += poured;
+        S.spillFlash = 1;
+      }
+      if(S.phase==='pour' && S.pot <= 0.0001){ endGlass('dry'); }
+    }
+    if(S.spillFlash>0) S.spillFlash = Math.max(0, S.spillFlash - dt*3.2);
+  } else if(S.phase==='between'){
+    S.tBetween -= dt;
+    if(S.tBetween<=0){
+      S.glass++; S.fill=0; S.spill=0; S.potX=0.5; S.drift=0; S.streamX=0.5; S.pot=POT;
+      S.phase='pour'; S.pouring=false;
+      hintEl.textContent = t('hintIdle');
+      syncHud();
+    }
+  }
+}
+
+// ---------- menu / lang ----------
+function showMenu(){
+  S.phase='menu'; S.results=[]; S.fill=0; S.glass=0; S.potX=0.5; S.pouring=false;
+  card.innerHTML = '';
+  const k=document.createElement('p'); k.className='kicker'; k.textContent=t('kicker');
+  const h=document.createElement('h1'); h.className='title'; h.textContent=t('title');
+  const s=document.createElement('p'); s.className='sub'; s.textContent=t('sub');
+  const r=document.createElement('p'); r.className='rule'; r.textContent=t('rule');
+  const b=document.createElement('button'); b.className='btn'; b.textContent=t('start'); b.onclick=startRun;
+  card.append(k,h,s,r,b);
+  overlay.className='show menu';
+  hintEl.textContent='';
+  langBtn.textContent = LANG==='ar' ? 'EN' : 'ع';
+  syncHud(); draw();
+}
+
+langBtn.addEventListener('click', ()=>{
+  LANG = LANG==='ar' ? 'en' : 'ar';
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = LANG==='ar' ? 'rtl':'ltr';
+  langBtn.textContent = LANG==='ar' ? 'EN' : 'ع';
+  if(S.phase==='menu') showMenu();
+  else if(S.phase==='done') showResult(Math.round(avg(scores())));
+  else if(S.phase==='pour') hintEl.textContent = S.pouring ? t('hintPour') : t('hintIdle');
+});
+
+// debug/sim: ?sim=ms runs an automatic pour for screenshots
+function sim(mode){
+  startRun();
+  const stops = mode==='over' ? [1.2,1.2,1.2] : mode==='miss' ? [0.98,0.72,0.94] : [IDEAL, IDEAL+0.02, IDEAL-0.03];
+  const iv = setInterval(()=>{
+    if(S.phase!=='pour'){ clearInterval(iv); return; }
+    const target = stops[Math.min(2,S.glass)];
+    if(S.fill < target - 0.004){ S.pouring = true; pointerDown = true; S.potX = 0.5; }
+    else if(S.pouring){ S.pouring = false; pointerDown = false; endGlass('stop'); }
+  }, 40);
+}
+
+window.addEventListener('resize', function(){ resize(); if(S.phase==='done') layoutResult(); });
+resize();
+const qs = new URLSearchParams(location.search);
+if(qs.get('test')){
+  setTimeout(function(){
+    const out=[];
+    function tap(x,y){
+      cv.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true,pointerId:1}));
+    }
+    function lift(){
+      cv.dispatchEvent(new PointerEvent('pointerup',{clientX:L.w/2,clientY:L.h/2,bubbles:true,pointerId:1}));
+    }
+    // 1) hold until it overflows
+    startRun(); tap(L.w/2, L.h*0.5);
+    let guard=0;
+    while(S.phase==='pour' && S.results.length===0 && guard++<4000) tick(0.016);
+    out.push('overflow run: results='+S.results.length+' over='+(S.results[0]&&S.results[0].over)+' fill='+(S.fill).toFixed(2));
+    // 2) hold to just past the line, then release
+    startRun(); tap(L.w/2, L.h*0.5);
+    guard=0;
+    while(S.phase==='pour' && S.fill < IDEAL+0.02 && guard++<4000) tick(0.016);
+    lift(); tick(0.016);
+    out.push('timed run: results='+S.results.length+' sc='+(S.results[0]&&S.results[0].sc)+' fill='+(S.results[0]&&S.results[0].fill.toFixed(3)));
+    // 3) stop short
+    startRun(); tap(L.w/2, L.h*0.5);
+    guard=0;
+    while(S.phase==='pour' && S.fill < 0.55 && guard++<4000) tick(0.016);
+    lift(); tick(0.016);
+    out.push('short run: sc='+(S.results[0]&&S.results[0].sc));
+    // 4) steer off the glass: stream must miss and not raise the fill
+    startRun(); tap(L.w*0.84, L.h*0.5);
+    const f0=S.fill; guard=0;
+    while(guard++<60) tick(0.016);
+    out.push('steered away: fill '+f0.toFixed(2)+'->'+S.fill.toFixed(2)+' spill='+S.spill.toFixed(2));
+    // 5) full three-glass round through to the result screen
+    startRun();
+    for(let g=0; g<3; g++){
+      tap(L.w/2, L.h*0.5);
+      guard=0;
+      while(S.phase==='pour' && S.fill < IDEAL && guard++<4000) tick(0.016);
+      lift(); tick(0.016);
+      guard=0;
+      while(S.phase==='between' && guard++<200) tick(0.016);
+    }
+    out.push('round: results='+S.results.length+' phase='+S.phase+' avg='+Math.round(avg(scores()))+' card='+(card.textContent.length>0));
+    const box=document.createElement('pre');
+    box.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99;background:#000;color:#0f0;font:11px monospace;padding:8px;white-space:pre-wrap;direction:ltr;text-align:left';
+    box.textContent=out.join('\n');
+    document.body.appendChild(box);
+    document.title='TEST '+out.join(' | ');
+  }, 150);
+}
+const simMode = qs.get('sim');
+if(simMode) setTimeout(()=>sim(simMode), 200);
+const scene = qs.get('scene');
+if(scene){
+  setTimeout(function(){
+    if(scene==='pour'){
+      startRun(); S.fill=0.62; S.pouring=true; S.streamX=0.5; S.potX=0.5;
+      hintEl.textContent=t('hintPour'); draw();
+    } else if(scene==='miss'){
+      startRun(); S.fill=0.62; S.pouring=true; S.streamX=0.80; S.potX=0.78;
+      hintEl.textContent=t('hintPour'); draw();
+    } else if(scene==='result'){
+      S.results=[{sc:96,fill:0.874,spill:0,over:false},{sc:71,fill:0.775,spill:0.3,over:false},{sc:88,fill:0.905,spill:0,over:false}];
+      S.phase='done'; S.glass=2; S.fill=0.905; draw(); showResult(85);
+    } else if(scene==='overflow'){
+      S.results=[{sc:96,fill:0.874,spill:0,over:false},{sc:0,fill:1,spill:0.6,over:true},{sc:88,fill:0.905,spill:0,over:false}];
+      S.phase='done'; S.glass=2; S.fill=0.62; draw(); showResult(61);
+    }
+  }, 120);
+}
+showMenu();
+requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>
