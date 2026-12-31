@@ -63,6 +63,11 @@
   .chiplbl{font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums}
   .chiplbl.ok{color:#8fe08a}
   .chiplbl.off{color:#ff7b6b}
+  .toast{position:absolute;left:50%;transform:translateX(-50%);bottom:38px;width:max-content;
+    max-width:calc(100% - 32px);white-space:nowrap;text-align:center;font-size:13px;color:var(--ink);
+    background:rgba(28,22,38,.96);border:1px solid #3a2f4a;border-radius:999px;padding:7px 15px;
+    pointer-events:none;opacity:0;transition:opacity .25s;z-index:8}
+  .toast.show{opacity:1}
 </style>
 </head>
 <body>
@@ -80,6 +85,7 @@
     </div>
   </div>
   <div id="hint"></div>
+  <div class="toast" id="toast"></div>
 </div>
 <script>
 (function(){
@@ -113,7 +119,8 @@ const T = {
     none:'—',
     acc:'الدقة', closest:'أقرب', furthest:'أبعد',
     glass:'الكأس',
-    shareWord:'دقة'
+    shareWord:'دقة',
+    saved:'تحمّلت الصورة'
   },
   en:{
     kicker:'Today\'s pour', title:'Siba',
@@ -133,7 +140,8 @@ const T = {
     none:'—',
     acc:'Accuracy', closest:'closest', furthest:'furthest',
     glass:'Glass',
-    shareWord:'accuracy'
+    shareWord:'accuracy',
+    saved:'Image saved'
   }
 };
 let LANG = 'ar';
@@ -569,28 +577,45 @@ function sharePour(){
   const ds = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   const text = (LANG==='ar'? 'صبّة '+ds+' — دقة '+a+'%' : 'Siba '+ds+' — accuracy '+a+'%');
   const url = location.href.split('?')[0];
-  const cv2 = document.createElement('canvas');
-  cv2.width = L.w*2; cv2.height = L.h*2;
-  const c2 = cv2.getContext('2d');
-  c2.scale(2,2);
-  c2.fillStyle='#100d14'; c2.fillRect(0,0,L.w,L.h);
-  c2.drawImage(cv,0,0,L.w,L.h);
-  c2.fillStyle='#f4eee6'; c2.font='700 30px -apple-system,system-ui,sans-serif'; c2.textAlign='center';
-  c2.fillText('صبّة', L.w/2, L.h*0.10);
-  c2.fillStyle='#e9b23c'; c2.font='700 54px -apple-system,system-ui,sans-serif';
-  c2.fillText(a+'%', L.w/2, L.h*0.10+62);
-  const dataUrl = cv2.toDataURL('image/png');
-  const bin = atob(dataUrl.split(',')[1]);
-  const arr = new Uint8Array(bin.length);
-  for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
-  const file = new File([arr], 'siba-'+ds+'.png', {type:'image/png'});
-  if(navigator.canShare && navigator.canShare({files:[file]})){
-    navigator.share({files:[file], text:text, url:url}).catch(function(){});
-  } else {
+  const name = 'siba-'+ds+'.png';
+  try{
+    const cv2 = document.createElement('canvas');
+    cv2.width = L.w*2; cv2.height = L.h*2;
+    const c2 = cv2.getContext('2d');
+    c2.scale(2,2);
+    c2.fillStyle='#100d14'; c2.fillRect(0,0,L.w,L.h);
+    c2.drawImage(cv,0,0,L.w,L.h);
+    c2.fillStyle='#f4eee6'; c2.font='700 30px -apple-system,system-ui,sans-serif'; c2.textAlign='center';
+    c2.fillText('صبّة', L.w/2, L.h*0.10);
+    c2.fillStyle='#e9b23c'; c2.font='700 54px -apple-system,system-ui,sans-serif';
+    c2.fillText(a+'%', L.w/2, L.h*0.10+62);
+    const dataUrl = cv2.toDataURL('image/png');
+    const bin = atob(dataUrl.split(',')[1]);
+    const arr = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+    const blob = new Blob([arr], {type:'image/png'});
+    const file = new File([blob], name, {type:'image/png'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      navigator.share({files:[file], text:text, url:url}).catch(function(){});
+      return;
+    }
+    const bUrl = URL.createObjectURL(blob);
     const a2 = document.createElement('a');
-    a2.href = dataUrl; a2.download = 'siba-'+ds+'.png';
+    a2.href = bUrl; a2.download = name; a2.rel='noopener';
     document.body.appendChild(a2); a2.click(); a2.remove();
+    setTimeout(function(){ URL.revokeObjectURL(bUrl); }, 5000);
+    toast(t('saved'));
+  }catch(err){
+    toast(text);
   }
+}
+let toastTimer = 0;
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 2200);
 }
 
 // ---------- input ----------
